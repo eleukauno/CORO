@@ -50,7 +50,7 @@ private:
     coroui::Knob interval { "INTERVALO" }, detune { "AFIN.", true }, pan { "PAN", true };
     juce::Slider level;
     juce::TextButton dblButton { "x2" };
-    juce::Label intervalName, levelLabel;
+    juce::Label intervalName, levelLabel, copiesLabel;
     float meter = 0.0f;
     bool isOn = false;
 
@@ -76,25 +76,36 @@ private:
     CoroAudioProcessor& proc;
     coroui::LookAndFeel lnf;
 
-    juce::ComboBox modeBox, keyBox, scaleBox, presetBox;
+    void rebuildPresetMenu();
+    void presetChosen();
+    void savePresetDialog();
+
+    juce::ComboBox modeBox, keyBox, scaleBox, presetBox, reverbBox;
     juce::Label modeLbl, keyLbl, scaleLbl, presetLbl, noteLabel;
+    juce::TextButton savePreset { "GUARDAR" };
+    juce::Array<juce::File> userPresetFiles;
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::String shownPreset, shownReverb;
 
     juce::OwnedArray<VoiceStrip> strips;
     juce::TextButton allOn { "TODAS ON" }, allOff { "TODAS OFF" }, addLayer { "+ CAPA" }, removeLayer { juce::String::fromUTF8 ("\xe2\x88\x92 CAPA") };
     juce::Label layersLabel;
 
     coroui::Knob lead { "VOZ" }, choir { "CORO" }, width { "ANCHO" }, human { "HUMANIZAR" }, glide { "GLIDE" }, lowcut { "LOW CUT" };
-    coroui::Knob rvSize { "TAMANO" }, rvDamp { "BRILLO" }, rvWidth { "ANCHO" }, rvMix { "REV CORO" }, rvLead { "REV VOZ" }, out { "SALIDA" };
+    coroui::Knob rvSize { "TAMANO" }, rvDamp { "BRILLO" }, rvWidth { "ANCHO" }, rvPre { "PRE-DELAY" }, rvMix { "REV CORO" }, rvLead { "REV VOZ" }, out { "SALIDA" };
     juce::TextButton rvOn { "REVERB" };
+    coroui::Knob ensN { "VOCES X CAPA" }, ensTime { "DESTIEMPO" }, ensSpread { "DISPERSION" };
+    juce::TextButton ensOn { "MULTIVOZ" };
+    juce::Label ensHint;
 
     using SA = juce::AudioProcessorValueTreeState::SliderAttachment;
     using CA = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     using BA = juce::AudioProcessorValueTreeState::ButtonAttachment;
     std::vector<std::unique_ptr<SA>> sliderAtt;
     std::unique_ptr<CA> aMode, aKey, aScale;
-    std::unique_ptr<BA> aRvOn;
+    std::unique_ptr<BA> aRvOn, aEnsOn;
 
-    juce::Rectangle<int> voicesArea, mixArea, reverbArea;
+    juce::Rectangle<int> voicesArea, mixArea, ensArea, reverbArea;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CoroAudioProcessorEditor)
 };

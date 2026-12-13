@@ -28,9 +28,18 @@ Arriba a la derecha se ve la nota que detecta el plugin; si dice `--` no está e
 
 **Mezcla**: VOZ (tu voz original), CORO (todas las armonías), ANCHO (apertura estéreo), HUMANIZAR (pequeñas diferencias de tiempo y afinación entre capas), GLIDE (qué tan rápido siguen las armonías los cambios de nota), LOW CUT (filtro de graves solo para las armonías).
 
-**Reverb**: TAMAÑO, BRILLO, ANCHO, REV CORO (cuánta reverb lleva el coro), REV VOZ (cuánta lleva tu voz original) y SALIDA.
+**MULTIVOZ** (botón para prenderlo): convierte cada capa en varias voces, como si fueran tomas grabadas en distintos momentos.
+- VOCES X CAPA: de 2 a 5 voces por capa (con x2 suma una más, hasta 6).
+- DESTIEMPO: cuánto se atrasa cada toma respecto de la otra (hasta 120 ms), con una pequeña deriva para que no suene a eco fijo.
+- DISPERSIÓN: cuánto se abren en estéreo y se desafinan las copias entre sí.
 
-**Presets**: Coro clásico, Gospel, Terceras, Octavas, Dobles anchos, Fantasma.
+**Reverb**: menú con tipos (Seco, Estudio, Cuarto, Sala, Plate brillante, Iglesia, Catedral, Espacio infinito) y perillas de TAMAÑO, BRILLO, ANCHO, PRE-DELAY, REV CORO (cuánta reverb lleva el coro), REV VOZ (cuánta lleva tu voz original) y SALIDA.
+
+**Presets** (cada uno trae su propia reverb):
+- CORO: Coro clásico, Coro de iglesia, Catedral (gregoriano), Coro angelical, Gospel, Terceras, Octavas
+- URBANO: Dobles anchos, Stack R&B, Ad-libs trap, Fantasma, Drill oscuro
+- MULTIVOZ: Tomas distintas (unísono), Multitud, Ejército grave
+- MIS PRESETS: con GUARDAR guardás tu configuración. Quedan en `Documentos/CORO Presets` y aparecen en el menú.
 
 ## Tips
 

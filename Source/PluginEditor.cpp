@@ -181,6 +181,11 @@ VoiceStrip::VoiceStrip (CoroAudioProcessor& p, int i) : proc (p), index (i)
     level.setSliderStyle (juce::Slider::LinearVertical);
     level.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     addAndMakeVisible (level);
+    copiesLabel.setJustificationType (juce::Justification::centred);
+    copiesLabel.setFont (juce::Font (juce::FontOptions (10.5f, juce::Font::bold)));
+    copiesLabel.setColour (juce::Label::textColourId, violet.brighter (0.4f));
+    copiesLabel.setInterceptsMouseClicks (false, false);
+    addAndMakeVisible (copiesLabel);
     levelLabel.setJustificationType (juce::Justification::centred);
     levelLabel.setFont (juce::Font (juce::FontOptions (11.0f)));
     levelLabel.setColour (juce::Label::textColourId, textDim.brighter (0.3f));
@@ -214,6 +219,14 @@ void VoiceStrip::refresh()
 
     intervalName.setColour (juce::Label::textColourId, isOn ? text : textDim);
     levelLabel.setText (juce::String (level.getValue(), 1) + " dB", juce::dontSendNotification);
+    {
+        auto& s = proc.apvts;
+        const bool ens = s.getRawParameterValue ("ens_on")->load() > 0.5f;
+        const int base = ens ? (int) std::lround (s.getRawParameterValue ("ens_n")->load()) : 1;
+        const int copies = juce::jmin (coro::kMaxCopies, base + (dblButton.getToggleState() ? 1 : 0));
+        copiesLabel.setText (copies > 1 ? juce::String (copies) + " voces" : juce::String(), juce::dontSendNotification);
+        copiesLabel.setVisible (isOn);
+    }
 
     for (juce::Component* c : { (juce::Component*) &interval, (juce::Component*) &detune, (juce::Component*) &pan, (juce::Component*) &level, (juce::Component*) &dblButton })
         c->setAlpha (isOn ? 1.0f : 0.45f);
@@ -254,7 +267,8 @@ void VoiceStrip::resized()
     pan.setBounds (row);
     r.removeFromTop (4);
     dblButton.setBounds (r.removeFromBottom (24).reduced (10, 0));
-    r.removeFromBottom (4);
+    copiesLabel.setBounds (r.removeFromBottom (16));
+    r.removeFromBottom (2);
     levelLabel.setBounds (r.removeFromBottom (16));
     level.setBounds (r.reduced (14, 2));
 }
@@ -278,13 +292,22 @@ CoroAudioProcessorEditor::CoroAudioProcessorEditor (CoroAudioProcessor& p)
     setupCombo (modeBox, modeLbl, "MODO", s.getParameter ("mode")->getAllValueStrings());
     setupCombo (keyBox, keyLbl, "TONALIDAD", s.getParameter ("key")->getAllValueStrings());
     setupCombo (scaleBox, scaleLbl, "ESCALA", s.getParameter ("scale")->getAllValueStrings());
-    setupCombo (presetBox, presetLbl, "PRESET", CoroAudioProcessor::getPresetNames());
-    presetBox.setTextWhenNothingSelected ("Elegir...");
-    presetBox.onChange = [this]
+    setupCombo (presetBox, presetLbl, "PRESET", {});
+    presetBox.setTextWhenNothingSelected ("Elegir preset...");
+    rebuildPresetMenu();
+    presetBox.onChange = [this] { presetChosen(); };
+    savePreset.setTooltip ("Guardar la configuracion actual como preset propio");
+    savePreset.onClick = [this] { savePresetDialog(); };
+    addAndMakeVisible (savePreset);
+
+    reverbBox.addItemList (CoroAudioProcessor::getReverbPresetNames(), 1);
+    reverbBox.setTextWhenNothingSelected ("Tipo de reverb...");
+    reverbBox.onChange = [this]
     {
-        const int idx = presetBox.getSelectedItemIndex();
-        if (idx >= 0) proc.applyPreset (idx);
+        const int idx = reverbBox.getSelectedItemIndex();
+        if (idx >= 0) proc.applyReverbPreset (idx);
     };
+    addAndMakeVisible (reverbBox);
     aMode  = std::make_unique<CA> (s, "mode", modeBox);
     aKey   = std::make_unique<CA> (s, "key", keyBox);
     aScale = std::make_unique<CA> (s, "scale", scaleBox);
@@ -307,7 +330,8 @@ CoroAudioProcessorEditor::CoroAudioProcessorEditor (CoroAudioProcessor& p)
 
     const std::pair<Knob*, const char*> knobs[] = {
         { &lead, "lead" }, { &choir, "choir" }, { &width, "width" }, { &human, "human" }, { &glide, "glide" }, { &lowcut, "lowcut" },
-        { &rvSize, "rv_size" }, { &rvDamp, "rv_damp" }, { &rvWidth, "rv_width" }, { &rvMix, "rv_mix" }, { &rvLead, "rv_lead" }, { &out, "out" } };
+        { &rvSize, "rv_size" }, { &rvDamp, "rv_damp" }, { &rvWidth, "rv_width" }, { &rvPre, "rv_pre" }, { &rvMix, "rv_mix" }, { &rvLead, "rv_lead" }, { &out, "out" },
+        { &ensN, "ens_n" }, { &ensTime, "ens_time" }, { &ensSpread, "ens_spread" } };
     for (auto& [k, id] : knobs)
     {
         addAndMakeVisible (*k);
@@ -323,7 +347,18 @@ CoroAudioProcessorEditor::CoroAudioProcessorEditor (CoroAudioProcessor& p)
     addAndMakeVisible (rvOn);
     aRvOn = std::make_unique<BA> (s, "rv_on", rvOn);
 
-    setSize (1180, 650);
+    ensOn.setClickingTogglesState (true);
+    ensOn.setTooltip ("Convierte cada capa en varias voces, como si fueran tomas grabadas en distintos momentos");
+    addAndMakeVisible (ensOn);
+    aEnsOn = std::make_unique<BA> (s, "ens_on", ensOn);
+    ensTime.slider.setTooltip ("Cuanto se atrasa cada toma respecto de la otra (hasta 120 ms)");
+    ensSpread.slider.setTooltip ("Cuanto se abren en estereo y se desafinan las copias entre si");
+    ensHint.setText ("cada capa = varias tomas", juce::dontSendNotification);
+    ensHint.setFont (juce::Font (juce::FontOptions (11.5f)));
+    ensHint.setColour (juce::Label::textColourId, textDim);
+    addAndMakeVisible (ensHint);
+
+    setSize (1180, 800);
     startTimerHz (30);
 }
 
@@ -340,6 +375,25 @@ void CoroAudioProcessorEditor::timerCallback()
     for (int v = 0; v < coro::kNumVoices; ++v)
         if (proc.apvts.getRawParameterValue (CoroAudioProcessor::vid (v, "on"))->load() > 0.5f) ++active;
     layersLabel.setText (juce::String (active) + " de " + juce::String (coro::kNumVoices) + " capas activas", juce::dontSendNotification);
+
+    const bool ens = proc.apvts.getRawParameterValue ("ens_on")->load() > 0.5f;
+    for (auto* k : { &ensN, &ensTime, &ensSpread }) k->setAlpha (ens ? 1.0f : 0.45f);
+
+    // mostrar el nombre del preset / reverb elegidos (tambien al reabrir el proyecto)
+    const auto pn = proc.getCurrentPresetName();
+    if (pn != shownPreset)
+    {
+        shownPreset = pn;
+        rebuildPresetMenu();
+    }
+    const auto rn = proc.getCurrentReverbName();
+    if (rn != shownReverb)
+    {
+        shownReverb = rn;
+        const int idx = CoroAudioProcessor::getReverbPresetNames().indexOf (rn);
+        if (idx >= 0) reverbBox.setSelectedItemIndex (idx, juce::dontSendNotification);
+        else reverbBox.setSelectedId (0, juce::dontSendNotification);
+    }
 
     const bool scaleMode = proc.apvts.getRawParameterValue ("mode")->load() > 0.5f;
     keyBox.setEnabled (scaleMode);
@@ -375,7 +429,7 @@ void CoroAudioProcessorEditor::paint (juce::Graphics& g)
     g.setFont (juce::Font (juce::FontOptions (11.0f, juce::Font::bold)));
     g.drawText ("NOTA DETECTADA", getWidth() - 220, 16, 200, 14, juce::Justification::centredRight);
 
-    for (auto area : { mixArea, reverbArea })
+    for (auto area : { mixArea, ensArea, reverbArea })
     {
         g.setColour (panel);
         g.fillRoundedRectangle (area.toFloat(), 10.0f);
@@ -394,8 +448,8 @@ void CoroAudioProcessorEditor::resized()
 {
     auto r = getLocalBounds();
     auto header = r.removeFromTop (80).reduced (20, 10);
-    header.removeFromLeft (230);
-    noteLabel.setBounds (header.removeFromRight (220).withTrimmedTop (20));
+    header.removeFromLeft (190);
+    noteLabel.setBounds (header.removeFromRight (190).withTrimmedTop (20));
     auto placeCombo = [&header] (juce::ComboBox& box, juce::Label& lbl, int w)
     {
         auto col = header.removeFromLeft (w);
@@ -406,10 +460,11 @@ void CoroAudioProcessorEditor::resized()
     placeCombo (modeBox, modeLbl, 130);
     placeCombo (keyBox, keyLbl, 100);
     placeCombo (scaleBox, scaleLbl, 160);
-    placeCombo (presetBox, presetLbl, 170);
+    placeCombo (presetBox, presetLbl, 230);
+    savePreset.setBounds (header.removeFromLeft (86).withTrimmedTop (18).withHeight (30));
 
     r.removeFromTop (8);
-    r = r.reduced (20, 0);
+    r = r.reduced (20, 0).withTrimmedBottom (10);
     auto right = r.removeFromRight (390);
     r.removeFromRight (16);
 
@@ -426,24 +481,107 @@ void CoroAudioProcessorEditor::resized()
     for (int i = 0; i < coro::kNumVoices; ++i)
         strips[i]->setBounds (voicesArea.getX() + i * (sw + gap), voicesArea.getY(), sw, voicesArea.getHeight());
 
-    right.removeFromBottom (14);
-    mixArea = right.removeFromTop (right.getHeight() / 2 - 6);
-    right.removeFromTop (12);
+    right.removeFromBottom (4);
+    mixArea = right.removeFromTop (232);
+    right.removeFromTop (10);
+    ensArea = right.removeFromTop (160);
+    right.removeFromTop (10);
     reverbArea = right;
 
-    auto layoutKnobs = [] (juce::Rectangle<int> area, std::initializer_list<Knob*> ks)
+    auto layoutKnobs = [] (juce::Rectangle<int> area, std::initializer_list<Knob*> ks, int cols)
     {
-        const int cols = 3;
         const int rows = ((int) ks.size() + cols - 1) / cols;
         const int kw = area.getWidth() / cols, kh = area.getHeight() / rows;
         int i = 0;
         for (auto* k : ks) { k->setBounds (area.getX() + (i % cols) * kw, area.getY() + (i / cols) * kh, kw, kh); ++i; }
     };
-    auto mixInner = mixArea.reduced (12).withTrimmedTop (26);
-    layoutKnobs (mixInner, { &lead, &choir, &width, &human, &glide, &lowcut });
+    auto mixInner = mixArea.reduced (12).withTrimmedTop (24);
+    layoutKnobs (mixInner, { &lead, &choir, &width, &human, &glide, &lowcut }, 3);
+
+    auto ensInner = ensArea.reduced (12);
+    auto ensTop = ensInner.removeFromTop (26);
+    ensOn.setBounds (ensTop.removeFromLeft (110).translated (4, 0));
+    ensTop.removeFromLeft (12);
+    ensHint.setBounds (ensTop);
+    ensInner.removeFromTop (4);
+    layoutKnobs (ensInner, { &ensN, &ensTime, &ensSpread }, 3);
 
     auto rvInner = reverbArea.reduced (12);
-    rvOn.setBounds (rvInner.removeFromTop (26).removeFromLeft (100).translated (4, 0));
-    rvInner.removeFromTop (4);
-    layoutKnobs (rvInner, { &rvSize, &rvDamp, &rvWidth, &rvMix, &rvLead, &out });
+    auto rvTop = rvInner.removeFromTop (26);
+    rvOn.setBounds (rvTop.removeFromLeft (110).translated (4, 0));
+    rvTop.removeFromLeft (12);
+    reverbBox.setBounds (rvTop.reduced (0, 0));
+    rvInner.removeFromTop (6);
+    layoutKnobs (rvInner, { &rvSize, &rvDamp, &rvWidth, &rvPre, &rvMix, &rvLead, &out }, 4);
+}
+
+//==============================================================================
+void CoroAudioProcessorEditor::rebuildPresetMenu()
+{
+    presetBox.clear (juce::dontSendNotification);
+    const auto factory = CoroAudioProcessor::getFactoryPresets();
+    const auto current = proc.getCurrentPresetName();
+    int selectId = 0;
+    juce::String lastCat;
+    for (int i = 0; i < factory.size(); ++i)
+    {
+        if (factory[i].category != lastCat)
+        {
+            if (lastCat.isNotEmpty()) presetBox.addSeparator();
+            presetBox.addSectionHeading (factory[i].category);
+            lastCat = factory[i].category;
+        }
+        presetBox.addItem (factory[i].name, i + 1);
+        if (factory[i].name == current) selectId = i + 1;
+    }
+
+    userPresetFiles = proc.getUserPresets();
+    presetBox.addSeparator();
+    presetBox.addSectionHeading ("MIS PRESETS");
+    for (int i = 0; i < userPresetFiles.size(); ++i)
+    {
+        presetBox.addItem (userPresetFiles[i].getFileNameWithoutExtension(), 1000 + i);
+        if (userPresetFiles[i].getFileNameWithoutExtension() == current) selectId = 1000 + i;
+    }
+    presetBox.addItem ("Guardar preset actual...", 900);
+    presetBox.addItem ("Abrir carpeta de presets", 901);
+    presetBox.setSelectedId (selectId, juce::dontSendNotification);
+}
+
+void CoroAudioProcessorEditor::presetChosen()
+{
+    const int id = presetBox.getSelectedId();
+    if (id <= 0) return;
+    if (id == 900) { savePresetDialog(); presetBox.setSelectedId (0, juce::dontSendNotification); shownPreset = "#"; return; }
+    if (id == 901)
+    {
+        auto folder = CoroAudioProcessor::getUserPresetFolder();
+        folder.createDirectory();
+        folder.startAsProcess();
+        shownPreset = "#";
+        return;
+    }
+    if (id >= 1000)
+    {
+        const int idx = id - 1000;
+        if (idx < userPresetFiles.size()) proc.loadUserPreset (userPresetFiles[idx]);
+        return;
+    }
+    proc.applyPreset (id - 1);
+}
+
+void CoroAudioProcessorEditor::savePresetDialog()
+{
+    auto folder = CoroAudioProcessor::getUserPresetFolder();
+    folder.createDirectory();
+    chooser = std::make_unique<juce::FileChooser> ("Guardar preset de CORO", folder.getChildFile ("Mi coro.coropreset"), "*.coropreset");
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::warnAboutOverwriting,
+                          [this] (const juce::FileChooser& fc)
+                          {
+                              const auto file = fc.getResult();
+                              if (file != juce::File())
+                                  proc.saveUserPreset (file);
+                              shownPreset = "#";   // fuerza a reconstruir la lista
+                          });
 }

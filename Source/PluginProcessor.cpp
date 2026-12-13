@@ -7,40 +7,94 @@ namespace
     const juce::StringArray kScales { "Mayor", "Menor", "Menor armonica", "Dorica", "Frigia", "Mixolidia", "Locria" };
 
     struct PresetVoice { bool on; int semis; float db; float pan; float cents; bool dbl; };
+    constexpr PresetVoice OFF { false, 0, -6, 0.0f, 0, false };
+
+    // Reverbs: tamano, brillo, ancho, pre-delay (ms), reverb coro, reverb voz
+    struct ReverbPreset { const char* name; float size, bright, width, pre, mix, lead; };
+    const ReverbPreset kReverbs[] =
+    {
+        { "Seco (sin reverb)", 0.30f, 0.50f, 1.0f,  0.0f, 0.00f, 0.00f },
+        { "Estudio",           0.25f, 0.60f, 0.6f,  5.0f, 0.18f, 0.05f },
+        { "Cuarto",            0.40f, 0.50f, 0.8f, 10.0f, 0.25f, 0.08f },
+        { "Sala",              0.60f, 0.50f, 1.0f, 20.0f, 0.30f, 0.12f },
+        { "Plate brillante",   0.55f, 0.85f, 1.0f, 15.0f, 0.30f, 0.15f },
+        { "Iglesia",           0.85f, 0.45f, 1.0f, 35.0f, 0.45f, 0.22f },
+        { "Catedral",          0.97f, 0.40f, 1.0f, 60.0f, 0.55f, 0.30f },
+        { "Espacio infinito",  1.00f, 0.65f, 1.0f, 90.0f, 0.65f, 0.35f },
+    };
+    enum { RV_SECO, RV_ESTUDIO, RV_CUARTO, RV_SALA, RV_PLATE, RV_IGLESIA, RV_CATEDRAL, RV_INFINITO };
+
     struct Preset
     {
         const char* name;
+        const char* category;
         PresetVoice v[coro::kNumVoices];
-        float width, humanize, rvSize, rvMix, choir;
+        float width, humanize, choir, lowcut;
+        bool ens; int ensN; float offTime, spread;
+        int reverb;
     };
 
-    // Valores por defecto de cada capa (semitonos): 3ra arriba, 5ta arriba, 4ta abajo, 8va arriba...
     const Preset kPresets[] =
     {
-        { "Coro clasico",
+        // ---------------- CORO
+        { "Coro clasico", "CORO",
           { { true, 4, -3, -0.5f, 0, false }, { true, 7, -4, 0.5f, 0, false }, { true, -5, -5, 0.0f, 0, false }, { false, 12, -8, -0.3f, 0, false },
             { false, -12, -6, 0.3f, 0, false }, { false, 9, -6, -0.7f, 0, false }, { false, -8, -6, 0.7f, 0, false }, { false, 0, -6, 0.0f, 8, false } },
-          1.0f, 0.4f, 0.55f, 0.30f, -2.0f },
-        { "Gospel",
+          1.0f, 0.4f, -2.0f, 120.0f, false, 3, 0.3f, 0.6f, RV_SALA },
+        { "Coro de iglesia", "CORO",
+          { { true, 4, -3, -0.5f, 0, false }, { true, 7, -4, 0.5f, 0, false }, { true, -5, -4, -0.2f, 0, false }, { true, -12, -6, 0.3f, 0, false },
+            { true, 12, -9, 0.0f, 0, false }, { false, 9, -6, -0.7f, 0, false }, { false, -8, -6, 0.7f, 0, false }, OFF },
+          1.1f, 0.5f, -2.0f, 110.0f, true, 3, 0.25f, 0.5f, RV_IGLESIA },
+        { "Catedral (gregoriano)", "CORO",
+          { { true, 0, -3, -0.3f, 0, false }, { true, -12, -4, 0.3f, 0, false }, { true, 7, -6, -0.6f, 0, false }, { true, -5, -6, 0.6f, 0, false },
+            { false, 12, -9, 0.0f, 0, false }, OFF, OFF, OFF },
+          1.0f, 0.5f, -1.0f, 80.0f, true, 4, 0.35f, 0.4f, RV_CATEDRAL },
+        { "Coro angelical", "CORO",
+          { { true, 12, -5, -0.5f, 0, false }, { true, 16, -8, 0.5f, 0, false }, { true, 7, -7, 0.0f, 0, false }, { true, 19, -11, 0.0f, 0, false },
+            OFF, OFF, OFF, OFF },
+          1.3f, 0.5f, -3.0f, 300.0f, true, 3, 0.2f, 0.6f, RV_CATEDRAL },
+        { "Gospel", "CORO",
           { { true, 4, -3, -0.6f, 0, true }, { true, 7, -4, 0.6f, 0, true }, { true, 12, -7, -0.3f, 0, false }, { true, -5, -5, 0.3f, 0, true },
-            { true, -8, -7, -0.8f, 0, false }, { false, 9, -6, 0.8f, 0, false }, { false, -12, -6, 0.0f, 0, false }, { false, 0, -6, 0.0f, 8, false } },
-          1.2f, 0.6f, 0.70f, 0.35f, -3.0f },
-        { "Terceras",
-          { { true, 4, -3, -0.5f, 0, true }, { true, -3, -4, 0.5f, 0, true }, { false, 7, -6, 0.0f, 0, false }, { false, 12, -8, -0.3f, 0, false },
-            { false, -12, -6, 0.3f, 0, false }, { false, 9, -6, -0.7f, 0, false }, { false, -8, -6, 0.7f, 0, false }, { false, 0, -6, 0.0f, 8, false } },
-          1.0f, 0.35f, 0.45f, 0.25f, -1.0f },
-        { "Octavas",
-          { { true, 12, -6, -0.4f, 0, false }, { true, -12, -4, 0.4f, 0, false }, { false, 7, -6, 0.0f, 0, false }, { false, 4, -6, 0.0f, 0, false },
-            { false, -5, -6, 0.0f, 0, false }, { false, 9, -6, 0.0f, 0, false }, { false, -8, -6, 0.0f, 0, false }, { true, 0, -6, 0.0f, 9, true } },
-          1.0f, 0.3f, 0.50f, 0.25f, -1.0f },
-        { "Dobles anchos",
-          { { true, 0, -4, -1.0f, 9, false }, { true, 0, -4, 1.0f, -9, false }, { false, 12, -10, 0.0f, 0, false }, { false, 7, -6, 0.0f, 0, false },
-            { false, -5, -6, 0.0f, 0, false }, { false, 4, -6, 0.0f, 0, false }, { false, -12, -6, 0.0f, 0, false }, { false, 0, -6, 0.0f, 0, false } },
-          1.0f, 0.7f, 0.35f, 0.15f, 0.0f },
-        { "Fantasma",
+            { true, -8, -7, -0.8f, 0, false }, { false, 9, -6, 0.8f, 0, false }, { false, -12, -6, 0.0f, 0, false }, OFF },
+          1.2f, 0.6f, -3.0f, 120.0f, true, 2, 0.15f, 0.5f, RV_IGLESIA },
+        { "Terceras", "CORO",
+          { { true, 4, -3, -0.5f, 0, true }, { true, -3, -4, 0.5f, 0, true }, OFF, OFF, OFF, OFF, OFF, OFF },
+          1.0f, 0.35f, -1.0f, 120.0f, false, 3, 0.3f, 0.6f, RV_SALA },
+        { "Octavas", "CORO",
+          { { true, 12, -6, -0.4f, 0, false }, { true, -12, -4, 0.4f, 0, false }, OFF, OFF, OFF, OFF, OFF, { true, 0, -6, 0.0f, 9, true } },
+          1.0f, 0.3f, -1.0f, 100.0f, false, 3, 0.3f, 0.6f, RV_PLATE },
+
+        // ---------------- URBANO
+        { "Dobles anchos", "URBANO",
+          { { true, 0, -4, -1.0f, 9, false }, { true, 0, -4, 1.0f, -9, false }, OFF, OFF, OFF, OFF, OFF, OFF },
+          1.0f, 0.7f, 0.0f, 120.0f, false, 3, 0.3f, 0.6f, RV_ESTUDIO },
+        { "Stack R&B", "URBANO",
+          { { true, 4, -3, -0.5f, 0, true }, { true, 7, -4, 0.5f, 0, true }, { true, 11, -9, -0.2f, 0, false }, { true, 12, -8, 0.2f, 0, false },
+            OFF, OFF, OFF, OFF },
+          1.1f, 0.5f, -2.0f, 150.0f, false, 3, 0.3f, 0.6f, RV_PLATE },
+        { "Ad-libs trap", "URBANO",
+          { { true, 12, -6, -0.8f, 0, false }, { true, -12, -5, 0.8f, 0, false }, { true, 0, -8, 0.0f, 9, false }, OFF, OFF, OFF, OFF, OFF },
+          1.2f, 0.5f, -2.0f, 200.0f, true, 2, 0.6f, 0.6f, RV_PLATE },
+        { "Fantasma", "URBANO",
           { { true, -12, -3, 0.0f, 0, true }, { true, -5, -5, -0.6f, 0, false }, { true, 7, -7, 0.6f, 0, false }, { true, 12, -10, 0.0f, 0, true },
-            { false, 4, -6, -0.8f, 0, false }, { false, -8, -6, 0.8f, 0, false }, { false, 9, -6, 0.0f, 0, false }, { false, 0, -6, 0.0f, 8, false } },
-          1.4f, 0.8f, 0.90f, 0.50f, -2.0f },
+            OFF, OFF, OFF, OFF },
+          1.4f, 0.8f, -2.0f, 120.0f, false, 3, 0.3f, 0.6f, RV_INFINITO },
+        { "Drill oscuro", "URBANO",
+          { { true, -12, -3, 0.0f, 0, true }, { true, -24, -9, 0.0f, 0, false }, { true, -5, -7, -0.5f, 0, false }, OFF, OFF, OFF, OFF, OFF },
+          1.0f, 0.4f, -1.0f, 60.0f, true, 2, 0.1f, 0.5f, RV_CUARTO },
+
+        // ---------------- MULTIVOZ
+        { "Tomas distintas (unisono)", "MULTIVOZ",
+          { { true, 0, -3, -0.6f, 6, false }, { true, 0, -3, 0.6f, -6, false }, OFF, OFF, OFF, OFF, OFF, OFF },
+          1.0f, 0.6f, -1.0f, 120.0f, true, 3, 0.7f, 0.7f, RV_ESTUDIO },
+        { "Multitud", "MULTIVOZ",
+          { { true, 4, -4, -0.6f, 0, false }, { true, 7, -5, 0.6f, 0, false }, { true, 0, -4, 0.0f, 0, false }, { true, -5, -6, -0.3f, 0, false },
+            { true, -12, -7, 0.3f, 0, false }, OFF, OFF, OFF },
+          1.4f, 0.9f, -3.0f, 120.0f, true, 5, 0.9f, 1.0f, RV_SALA },
+        { "Ejercito grave", "MULTIVOZ",
+          { { true, -12, -2, 0.0f, 0, false }, { true, -24, -8, 0.0f, 0, false }, { true, -5, -6, -0.4f, 0, false }, { true, 0, -8, 0.4f, 0, false },
+            OFF, OFF, OFF, OFF },
+          1.2f, 0.6f, -2.0f, 40.0f, true, 5, 0.5f, 0.8f, RV_IGLESIA },
     };
 }
 
@@ -73,7 +127,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout CoroAudioProcessor::createLa
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "glide", 1 }, "Glide", NormalisableRange<float> (5.0f, 300.0f, 1.0f, 0.5f), 40.0f, AudioParameterFloatAttributes().withLabel ("ms")));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "lowcut", 1 }, "Low cut", NormalisableRange<float> (20.0f, 800.0f, 1.0f, 0.4f), 120.0f, AudioParameterFloatAttributes().withLabel ("Hz")));
 
+    const auto& def0 = kPresets[0];
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "ens_on", 1 }, "Multivoz on", def0.ens));
+    layout.add (std::make_unique<AudioParameterInt> (ParameterID { "ens_n", 1 }, "Voces por capa", 2, 5, def0.ensN,
+                                                     AudioParameterIntAttributes().withStringFromValueFunction ([] (int x, int) { return String (x) + " voces"; })));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "ens_time", 1 }, "Destiempo", NormalisableRange<float> (0.0f, 1.0f, 0.01f), def0.offTime,
+                                                       AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v * 120.0f)) + " ms"; })));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "ens_spread", 1 }, "Dispersion", NormalisableRange<float> (0.0f, 1.0f, 0.01f), def0.spread, pctAttr));
+
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "rv_on", 1 }, "Reverb on", true));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "rv_pre", 1 }, "Pre-delay", NormalisableRange<float> (0.0f, 200.0f, 1.0f, 0.6f), 20.0f, AudioParameterFloatAttributes().withLabel ("ms")));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "rv_size", 1 }, "Tamano", NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.55f, pctAttr));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "rv_damp", 1 }, "Brillo", NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.5f, pctAttr));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "rv_width", 1 }, "Ancho rev", NormalisableRange<float> (0.0f, 1.0f, 0.01f), 1.0f, pctAttr));
@@ -114,10 +177,14 @@ void CoroAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     choirBuffer.setSize (2, samplesPerBlock);
     reverbBuffer.setSize (2, samplesPerBlock);
     monoIn.assign ((size_t) samplesPerBlock, 0.0f);
+    preDelayBuf.setSize (2, (int) (sampleRate * 0.25) + 4);
+    preDelayBuf.clear();
+    preDelayPos = 0;
+    preDelaySm.reset (sampleRate, 0.1);
     for (auto* s : { &leadGain, &choirGain, &revMix, &revLeadSend, &outGain })
         s->reset (sampleRate, 0.03);
     pullParams();
-    for (auto* s : { &leadGain, &choirGain, &revMix, &revLeadSend, &outGain })
+    for (auto* s : { &leadGain, &choirGain, &revMix, &revLeadSend, &outGain, &preDelaySm })
         s->setCurrentAndTargetValue (s->getTargetValue());
 }
 
@@ -133,6 +200,10 @@ void CoroAudioProcessor::pullParams()
     g.humanize = get ("human");
     g.glideMs = get ("glide");
     g.lowCutHz = get ("lowcut");
+    g.ensemble = get ("ens_on") > 0.5f;
+    g.ensVoices = (int) std::lround (get ("ens_n"));
+    g.offTime = get ("ens_time");
+    g.ensSpread = get ("ens_spread");
 
     std::array<coro::VoiceParams, coro::kNumVoices> vp {};
     for (int v = 0; v < coro::kNumVoices; ++v)
@@ -159,6 +230,7 @@ void CoroAudioProcessor::pullParams()
     choirGain.setTargetValue (juce::Decibels::decibelsToGain (get ("choir"), -59.9f));
     revMix.setTargetValue (rvOn ? get ("rv_mix") : 0.0f);
     revLeadSend.setTargetValue (rvOn ? get ("rv_lead") : 0.0f);
+    preDelaySm.setTargetValue (get ("rv_pre") * 0.001f * (float) getSampleRate());
     outGain.setTargetValue (juce::Decibels::decibelsToGain (get ("out")));
 }
 
@@ -192,13 +264,25 @@ void CoroAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     float* oR = buffer.getWritePointer (1);
 
     // Envio a reverb: coro + parte de la voz principal
+    float* pdL = preDelayBuf.getWritePointer (0);
+    float* pdR = preDelayBuf.getWritePointer (1);
+    const int pdSize = preDelayBuf.getNumSamples();
     for (int i = 0; i < n; ++i)
     {
         const float cg = choirGain.getNextValue();
         const float ls = revLeadSend.getNextValue();
         cL[i] *= cg; cR[i] *= cg;
-        rL[i] = cL[i] + oL[i] * ls;
-        rR[i] = cR[i] + oR[i] * ls;
+        pdL[preDelayPos] = cL[i] + oL[i] * ls;
+        pdR[preDelayPos] = cR[i] + oR[i] * ls;
+        // lectura con interpolacion lineal (pre-delay de la reverb)
+        float rp = (float) preDelayPos - preDelaySm.getNextValue();
+        if (rp < 0.0f) rp += (float) pdSize;
+        const int i0 = (int) rp;
+        const int i1 = (i0 + 1) % pdSize;
+        const float fr = rp - (float) i0;
+        rL[i] = pdL[i0] + (pdL[i1] - pdL[i0]) * fr;
+        rR[i] = pdR[i0] + (pdR[i1] - pdR[i0]) * fr;
+        preDelayPos = (preDelayPos + 1) % pdSize;
     }
     {
         juce::dsp::AudioBlock<float> block (reverbBuffer);
@@ -219,10 +303,17 @@ void CoroAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 }
 
 //==============================================================================
-juce::StringArray CoroAudioProcessor::getPresetNames()
+juce::Array<CoroAudioProcessor::PresetInfo> CoroAudioProcessor::getFactoryPresets()
+{
+    juce::Array<PresetInfo> list;
+    for (const auto& p : kPresets) list.add ({ p.name, p.category });
+    return list;
+}
+
+juce::StringArray CoroAudioProcessor::getReverbPresetNames()
 {
     juce::StringArray names;
-    for (const auto& p : kPresets) names.add (p.name);
+    for (const auto& r : kReverbs) names.add (r.name);
     return names;
 }
 
@@ -234,6 +325,20 @@ void CoroAudioProcessor::setParam (const juce::String& id, float plainValue)
         p->setValueNotifyingHost (p->convertTo0to1 (plainValue));
         p->endChangeGesture();
     }
+}
+
+void CoroAudioProcessor::applyReverbPreset (int index)
+{
+    if (index < 0 || index >= (int) std::size (kReverbs)) return;
+    const auto& r = kReverbs[index];
+    setParam ("rv_on", r.mix > 0.0f || r.lead > 0.0f ? 1.0f : 0.0f);
+    setParam ("rv_size", r.size);
+    setParam ("rv_damp", r.bright);
+    setParam ("rv_width", r.width);
+    setParam ("rv_pre", r.pre);
+    setParam ("rv_mix", r.mix);
+    setParam ("rv_lead", r.lead);
+    apvts.state.setProperty ("reverbName", juce::String (r.name), nullptr);
 }
 
 void CoroAudioProcessor::applyPreset (int index)
@@ -252,9 +357,58 @@ void CoroAudioProcessor::applyPreset (int index)
     }
     setParam ("width", pr.width);
     setParam ("human", pr.humanize);
-    setParam ("rv_size", pr.rvSize);
-    setParam ("rv_mix", pr.rvMix);
     setParam ("choir", pr.choir);
+    setParam ("lowcut", pr.lowcut);
+    setParam ("ens_on", pr.ens ? 1.0f : 0.0f);
+    setParam ("ens_n", (float) pr.ensN);
+    setParam ("ens_time", pr.offTime);
+    setParam ("ens_spread", pr.spread);
+    applyReverbPreset (pr.reverb);
+    apvts.state.setProperty ("presetName", juce::String (pr.name), nullptr);
+}
+
+//==============================================================================
+juce::File CoroAudioProcessor::getUserPresetFolder()
+{
+    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("CORO Presets");
+}
+
+juce::Array<juce::File> CoroAudioProcessor::getUserPresets() const
+{
+    auto files = getUserPresetFolder().findChildFiles (juce::File::findFiles, false, "*.coropreset");
+    files.sort();
+    return files;
+}
+
+bool CoroAudioProcessor::saveUserPreset (const juce::File& fileIn)
+{
+    auto file = fileIn.withFileExtension ("coropreset");
+    file.getParentDirectory().createDirectory();
+    auto state = apvts.copyState();
+    state.setProperty ("presetName", file.getFileNameWithoutExtension(), nullptr);
+    if (auto xml = state.createXml())
+        if (xml->writeTo (file))
+        {
+            apvts.state.setProperty ("presetName", file.getFileNameWithoutExtension(), nullptr);
+            return true;
+        }
+    return false;
+}
+
+bool CoroAudioProcessor::loadUserPreset (const juce::File& file)
+{
+    auto xml = juce::XmlDocument::parse (file);
+    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType())) return false;
+    auto tree = juce::ValueTree::fromXml (*xml);
+    // se cargan los parametros uno por uno para que el DAW se entere de cada cambio
+    for (auto* p : getParameters())
+        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
+            for (const auto& child : tree)
+                if (child.hasProperty ("id") && child.getProperty ("id").toString() == rp->getParameterID())
+                    setParam (rp->getParameterID(), (float) child.getProperty ("value"));
+    apvts.state.setProperty ("presetName", file.getFileNameWithoutExtension(), nullptr);
+    apvts.state.setProperty ("reverbName", tree.getProperty ("reverbName"), nullptr);
+    return true;
 }
 
 void CoroAudioProcessor::setAllVoices (bool on)

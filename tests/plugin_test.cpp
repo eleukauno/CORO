@@ -20,7 +20,7 @@ int main (int argc, char** argv)
     CoroAudioProcessor proc;
     proc.setPlayConfigDetails (2, 2, reader->sampleRate, 512);
     proc.prepareToPlay (reader->sampleRate, 512);
-    proc.applyPreset (1); // Gospel
+    proc.applyPreset (argc > 4 ? std::atoi (argv[4]) : 1);
 
     juce::MidiBuffer midi;
     float peak = 0.0f; bool bad = false;
@@ -44,6 +44,14 @@ int main (int argc, char** argv)
     juce::MemoryBlock state; proc.getStateInformation (state);
     CoroAudioProcessor proc2; proc2.setStateInformation (state.getData(), (int) state.getSize());
     std::printf ("estado restaurado: capa5 on=%.0f (esperado 1)\n", proc2.apvts.getRawParameterValue ("v5_on")->load());
+
+    // Preset propio: guardar, cambiar algo y volver a cargarlo
+    auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("test.coropreset");
+    proc2.saveUserPreset (tmp);
+    proc2.applyPreset (0);
+    proc2.loadUserPreset (tmp);
+    std::printf ("preset propio: capa5 on=%.0f ens_on=%.0f (esperado 1 1)\n",
+                 proc2.apvts.getRawParameterValue ("v5_on")->load(), proc2.apvts.getRawParameterValue ("ens_on")->load());
 
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
     juce::MessageManager::getInstance()->runDispatchLoopUntil (300);

@@ -66,14 +66,14 @@ int main (int argc, char** argv)
     // Test de CPU con las 8 voces dobladas
     coro::HarmonyEngine full; full.prepare (sr);
     for (int k = 0; k < 8; ++k) { v[(size_t) k].on = true; v[(size_t) k].doubled = true; v[(size_t) k].semis = (k * 5) % 24 - 12; v[(size_t) k].gain = 0.3f; v[(size_t) k].pan = (k - 3.5f) / 4.0f; }
-    g.humanize = 0.5f; full.setParams (g, v);
+    g.humanize = 0.5f; g.ensemble = true; g.ensVoices = 5; g.offTime = 1.0f; full.setParams (g, v);
     std::fill (L.begin(), L.end(), 0.0f); std::fill (R.begin(), R.end(), 0.0f);
     auto t2 = std::chrono::steady_clock::now();
     for (int i = 0; i < n; i += block) full.process (in.data() + i, L.data() + i, R.data() + i, std::min (block, n - i));
     auto t3 = std::chrono::steady_clock::now();
     writeWav ("/tmp/coro_full.wav", L, R, sr);
     const double audioSec = (double) n / sr;
-    std::printf ("CPU 1 voz: %.2f%%  |  8 voces x2: %.2f%% de tiempo real\n",
+    std::printf ("CPU 1 voz: %.2f%%  |  8 voces x 6 copias (MULTIVOZ al maximo): %.2f%% de tiempo real\n",
                  100.0 * std::chrono::duration<double> (t1 - t0).count() / audioSec,
                  100.0 * std::chrono::duration<double> (t3 - t2).count() / audioSec);
     return 0;

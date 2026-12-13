@@ -12,6 +12,7 @@ namespace coro
 {
 constexpr float kPi = 3.14159265358979f;
 constexpr int kNumVoices = 8;
+constexpr int kMaxCopies = 6;   // copias por capa en modo MULTIVOZ
 
 inline int floorDiv (int a, int b) { int q = a / b; if ((a % b != 0) && ((a < 0) != (b < 0))) --q; return q; }
 inline int posMod (int a, int b)   { int m = a % b; return m < 0 ? m + b : m; }
@@ -25,7 +26,7 @@ public:
     void prepare (double sr)
     {
         sampleRate = sr;
-        int needed = (int) (sr * 0.20) + 8;          // 200 ms de margen
+        int needed = (int) (sr * 0.40) + 8;          // 400 ms de margen (destiempo)
         size = 1; while (size < needed) size <<= 1;
         mask = size - 1;
         buffer.assign ((size_t) size, 0.0f);
@@ -42,6 +43,13 @@ public:
 
     void setRatio (float r, bool immediate = false) { targetRatio = r; if (immediate) ratio = r; }
     void setGlideCoef (float c) { glideCoef = c; }
+
+    // Solo escribe en el buffer (copia en silencio), para que al prenderla no suene audio viejo
+    void push (float x)
+    {
+        buffer[(size_t) writePos] = x;
+        writePos = (writePos + 1) & mask;
+    }
 
     // extraDelay: retardo adicional en samples (humanizado)
     float process (float x, float extraDelay)
@@ -247,6 +255,12 @@ struct GlobalParams
     float humanize = 0.4f;  // 0..1
     float glideMs = 40.0f;
     float lowCutHz = 120.0f;
+
+    // MULTIVOZ: cada capa se vuelve varias voces, cada una "grabada en otra toma"
+    bool  ensemble = false;
+    int   ensVoices = 3;    // voces por capa (2..5)
+    float offTime = 0.3f;   // destiempo 0..1 (hasta ~120 ms entre tomas)
+    float ensSpread = 0.6f; // apertura y desafinacion entre copias 0..1
 };
 
 class HarmonyEngine
@@ -260,19 +274,26 @@ public:
         auto rnd = [&seed] { seed = seed * 1664525u + 1013904223u; return (float) ((seed >> 8) & 0xFFFF) / 65535.0f; };
         for (int v = 0; v < kNumVoices; ++v)
         {
-            auto& vs = voices[(size_t) v];
-            vs.main.prepare (sr);
-            vs.dbl.prepare (sr);
-            vs.randDelay = rnd();
-            vs.randDelay2 = rnd();
-            vs.lfoRate = 0.13f + 0.37f * rnd();
-            vs.lfoPhase = rnd();
-            vs.dblDetune = 6.0f + 6.0f * rnd();
-            vs.gainSm = 0.0f; vs.dblSm = 0.0f;
-            vs.panL = vs.panR = 0.7071f;
+            for (int k = 0; k < kMaxCopies; ++k)
+            {
+                auto& c = voices[(size_t) v].copies[(size_t) k];
+                c.shifter.prepare (sr);
+                c.randHuman = rnd();
+                c.randTime = rnd();
+                c.lfoRate = 0.13f + 0.37f * rnd();
+                c.lfoPhase = rnd();
+                c.driftRate = 0.04f + 0.08f * rnd();
+                c.driftPhase = rnd();
+                // copias alternan arriba/abajo de afinacion y izquierda/derecha
+                const float sign = (k % 2 == 1) ? 1.0f : -1.0f;
+                c.detune = k == 0 ? 0.0f : sign * (5.0f + 2.5f * (float) ((k + 1) / 2) + 3.0f * rnd());
+                c.panOffset = k == 0 ? 0.0f : sign * (0.25f + 0.2f * (float) ((k - 1) / 2) + 0.1f * rnd());
+                c.gainSm = 0.0f;
+                c.panL = c.panR = 0.7071f;
+            }
         }
         gainCoef = 1.0f - std::exp (-1.0f / (float) (0.015 * sr));
-        hpL = hpR = {};
+        hp = {};
         updateHighPass();
         lastShift.fill (0);
         haveNote = false;
@@ -284,31 +305,60 @@ public:
         global = g; vp = v;
         if (hpChanged) updateHighPass();
         const float glideCoef = 1.0f - std::exp (-1.0f / (float) (std::max (1.0f, global.glideMs) * 0.001 * sampleRate));
-        for (auto& vs : voices) { vs.main.setGlideCoef (glideCoef); vs.dbl.setGlideCoef (glideCoef); }
+        for (auto& vs : voices)
+            for (auto& c : vs.copies) c.shifter.setGlideCoef (glideCoef);
+    }
+
+    // Cuantas copias suena cada capa
+    int copiesFor (const VoiceParams& p) const
+    {
+        const int base = global.ensemble ? std::clamp (global.ensVoices, 1, kMaxCopies) : 1;
+        return std::min (kMaxCopies, base + (p.doubled ? 1 : 0));
     }
 
     // in: mono de la voz principal; outL/outR: solo el coro (se suma)
     void process (const float* in, float* outL, float* outR, int n)
     {
         updateRatios();
+        const float msToS = (float) (sampleRate * 0.001);
         const float humanMs = global.humanize * 28.0f;
-        const float lfoDepth = (float) (sampleRate * 0.0012) * global.humanize;
+        const float lfoDepth = msToS * 1.2f * global.humanize;
+        const float offMs = global.ensemble ? global.offTime * 120.0f : 0.0f;
+        const float driftDepth = global.ensemble ? msToS * 5.0f * global.offTime : 0.0f;
+        const float spread = global.ensemble ? global.ensSpread : 0.6f;
+
         for (int v = 0; v < kNumVoices; ++v)
         {
             auto& vs = voices[(size_t) v];
             const auto& p = vp[(size_t) v];
-            const float pan = std::clamp (p.pan * global.width, -1.0f, 1.0f);
-            const float a = (pan + 1.0f) * 0.25f * kPi;
-            vs.panL = std::cos (a); vs.panR = std::sin (a);
-            const float dpan = std::clamp ((std::abs (p.pan) < 1.0e-4f ? 0.45f : -p.pan) * global.width, -1.0f, 1.0f);
-            const float b = (dpan + 1.0f) * 0.25f * kPi;
-            vs.dPanL = std::cos (b); vs.dPanR = std::sin (b);
-            vs.baseDelay = (float) (sampleRate * 0.001) * (2.0f + humanMs * vs.randDelay);
-            vs.dblDelay  = (float) (sampleRate * 0.001) * (9.0f + humanMs * (0.5f + vs.randDelay2));
-            vs.lfoInc = vs.lfoRate / (float) sampleRate;
+            vs.numCopies = copiesFor (p);
+            const float norm = vs.numCopies > 1 ? 1.25f / std::sqrt ((float) vs.numCopies) : 1.0f;
+            for (int k = 0; k < kMaxCopies; ++k)
+            {
+                auto& c = vs.copies[(size_t) k];
+                float pan = p.pan;
+                if (k > 0)
+                {
+                    // sin ensamble, la copia "x2" va al lado opuesto como antes
+                    pan = global.ensemble ? p.pan + c.panOffset * (0.4f + 1.2f * spread)
+                                          : (std::abs (p.pan) < 1.0e-4f ? 0.45f : -p.pan);
+                }
+                pan = std::clamp (pan * global.width, -1.0f, 1.0f);
+                const float a = (pan + 1.0f) * 0.25f * kPi;
+                c.panL = std::cos (a); c.panR = std::sin (a);
+                // cada copia entra en su propio momento: humanizado + destiempo
+                float delayMs = 2.0f + humanMs * c.randHuman + (k > 0 ? 7.0f : 0.0f);
+                delayMs += offMs * (k == 0 ? 0.5f * c.randTime : (0.25f + 0.75f * c.randTime));
+                c.baseDelay = msToS * delayMs;
+                c.lfoInc = c.lfoRate / (float) sampleRate;
+                c.driftInc = c.driftRate / (float) sampleRate;
+                c.target = (p.on && k < vs.numCopies) ? p.gain * norm * (k == 0 ? 1.0f : 0.85f) : 0.0f;
+                c.detuneNow = c.detune * (global.ensemble ? (0.4f + 1.2f * spread) : 1.0f);
+            }
         }
+        updateCopyRatios();
 
-        float choirPeak[kNumVoices] = {};
+        float peak[kNumVoices] = {};
         for (int i = 0; i < n; ++i)
         {
             const float x = in[i];
@@ -318,23 +368,23 @@ public:
             for (int v = 0; v < kNumVoices; ++v)
             {
                 auto& vs = voices[(size_t) v];
-                const auto& p = vp[(size_t) v];
-                const float tg = p.on ? p.gain : 0.0f;
-                const float td = (p.on && p.doubled) ? p.gain * 0.8f : 0.0f;
-                vs.gainSm += (tg - vs.gainSm) * gainCoef;
-                vs.dblSm  += (td - vs.dblSm)  * gainCoef;
+                float sum = 0.0f;
+                for (int k = 0; k < kMaxCopies; ++k)
+                {
+                    auto& c = vs.copies[(size_t) k];
+                    c.gainSm += (c.target - c.gainSm) * gainCoef;
+                    if (c.gainSm < 1.0e-5f && c.target <= 0.0f) { c.shifter.push (xf); continue; }
 
-                vs.lfoPhase += vs.lfoInc; if (vs.lfoPhase >= 1.0f) vs.lfoPhase -= 1.0f;
-                const float lfo = std::sin (2.0f * kPi * vs.lfoPhase) * lfoDepth;
-
-                const float y = vs.main.process (xf, vs.baseDelay + lfoDepth + lfo);
-                const float yd = vs.dbl.process (xf, vs.dblDelay + lfoDepth - lfo);
-
-                const float s = y * vs.gainSm;
-                const float sd = yd * vs.dblSm;
-                l += s * vs.panL + sd * vs.dPanL;
-                r += s * vs.panR + sd * vs.dPanR;
-                choirPeak[v] = std::max (choirPeak[v], std::abs (s) + std::abs (sd));
+                    c.lfoPhase += c.lfoInc;     if (c.lfoPhase >= 1.0f) c.lfoPhase -= 1.0f;
+                    c.driftPhase += c.driftInc; if (c.driftPhase >= 1.0f) c.driftPhase -= 1.0f;
+                    const float mod = std::sin (2.0f * kPi * c.lfoPhase) * lfoDepth
+                                    + std::sin (2.0f * kPi * c.driftPhase) * driftDepth;
+                    const float y = c.shifter.process (xf, c.baseDelay + lfoDepth + driftDepth + mod) * c.gainSm;
+                    l += y * c.panL;
+                    r += y * c.panR;
+                    sum += std::abs (y);
+                }
+                peak[v] = std::max (peak[v], sum);
             }
             outL[i] += l;
             outR[i] += r;
@@ -342,7 +392,7 @@ public:
         for (int v = 0; v < kNumVoices; ++v)
         {
             float m = meters[(size_t) v].load();
-            m = std::max (choirPeak[v], m * 0.85f);
+            m = std::max (peak[v], m * 0.85f);
             meters[(size_t) v].store (m);
         }
     }
@@ -350,14 +400,22 @@ public:
     float getDetectedHz() const { return detector.isVoiced() ? detector.getHz() : 0.0f; }
     float getMeter (int v) const { return meters[(size_t) v].load(); }
     int   getCurrentShift (int v) const { return currentShift[(size_t) v].load(); }
+    int   getNumCopies (int v) const { return voices[(size_t) v].numCopies; }
 
 private:
+    struct Copy
+    {
+        PitchShifter shifter;
+        float randHuman = 0, randTime = 0, lfoRate = 0.2f, lfoPhase = 0, lfoInc = 0;
+        float driftRate = 0.08f, driftPhase = 0, driftInc = 0;
+        float detune = 0, detuneNow = 0, panOffset = 0;
+        float gainSm = 0, target = 0, panL = 0.7f, panR = 0.7f, baseDelay = 0;
+    };
     struct Voice
     {
-        PitchShifter main, dbl;
-        float randDelay = 0, randDelay2 = 0, lfoRate = 0.2f, lfoPhase = 0, lfoInc = 0, dblDetune = 8;
-        float gainSm = 0, dblSm = 0, panL = 0.7f, panR = 0.7f, dPanL = 0.7f, dPanR = 0.7f;
-        float baseDelay = 0, dblDelay = 0;
+        std::array<Copy, kMaxCopies> copies;
+        int numCopies = 1;
+        int shift = 0;
     };
 
     struct Biquad { float b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0; };
@@ -372,13 +430,13 @@ private:
         Biquad c;
         c.b0 = (1.0f + cw) * 0.5f / a0; c.b1 = -(1.0f + cw) / a0; c.b2 = c.b0;
         c.a1 = -2.0f * cw / a0; c.a2 = (1.0f - alpha) / a0;
-        c.z1 = hpL.z1; c.z2 = hpL.z2;
-        hpL = c;
+        c.z1 = hp.z1; c.z2 = hp.z2;
+        hp = c;
     }
 
     float highPass (float x)
     {
-        auto& c = hpL;
+        auto& c = hp;
         const float y = c.b0 * x + c.z1;
         c.z1 = c.b1 * x - c.a1 * y + c.z2;
         c.z2 = c.b2 * x - c.a2 * y;
@@ -407,9 +465,18 @@ private:
                 else shift = lastShift[(size_t) v] != 0 ? lastShift[(size_t) v] : p.semis;
             }
             currentShift[(size_t) v].store (shift);
+            voices[(size_t) v].shift = shift;
+        }
+    }
+
+    void updateCopyRatios()
+    {
+        for (int v = 0; v < kNumVoices; ++v)
+        {
             auto& vs = voices[(size_t) v];
-            vs.main.setRatio (std::exp2 (((float) shift + p.detuneCents / 100.0f) / 12.0f));
-            vs.dbl.setRatio  (std::exp2 (((float) shift + (p.detuneCents - vs.dblDetune) / 100.0f) / 12.0f));
+            const auto& p = vp[(size_t) v];
+            for (auto& c : vs.copies)
+                c.shifter.setRatio (std::exp2 (((float) vs.shift + (p.detuneCents + c.detuneNow) / 100.0f) / 12.0f));
         }
     }
 
@@ -421,7 +488,7 @@ private:
     std::array<int, kNumVoices> lastShift {};
     std::array<std::atomic<float>, kNumVoices> meters {};
     std::array<std::atomic<int>, kNumVoices> currentShift {};
-    Biquad hpL, hpR;
+    Biquad hp;
     float gainCoef = 0.01f;
     int lastNote = 60;
     bool haveNote = false;

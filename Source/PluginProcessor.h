@@ -35,8 +35,21 @@ public:
     void setStateInformation (const void* data, int sizeInBytes) override;
 
     // --- utilidades para la interfaz
-    static juce::StringArray getPresetNames();
+    struct PresetInfo { juce::String name, category; };
+    static juce::Array<PresetInfo> getFactoryPresets();
+    static juce::StringArray getReverbPresetNames();
     void applyPreset (int index);
+    void applyReverbPreset (int index);
+
+    // presets propios (Documentos/CORO Presets)
+    static juce::File getUserPresetFolder();
+    juce::Array<juce::File> getUserPresets() const;
+    bool saveUserPreset (const juce::File& file);
+    bool loadUserPreset (const juce::File& file);
+
+    // nombre del ultimo preset elegido (se guarda con el proyecto)
+    juce::String getCurrentPresetName() const   { return apvts.state.getProperty ("presetName").toString(); }
+    juce::String getCurrentReverbName() const   { return apvts.state.getProperty ("reverbName").toString(); }
     void setAllVoices (bool on);
     void addLayer();
     void removeLayer();
@@ -55,6 +68,9 @@ private:
 
     coro::HarmonyEngine engine;
     juce::dsp::Reverb reverb;
+    juce::AudioBuffer<float> preDelayBuf;
+    int preDelayPos = 0;
+    juce::SmoothedValue<float> preDelaySm;
     juce::AudioBuffer<float> choirBuffer, reverbBuffer;
     std::vector<float> monoIn;
     juce::SmoothedValue<float> leadGain, choirGain, revMix, revLeadSend, outGain;

@@ -42,7 +42,7 @@ Arriba a la derecha se ve la nota que detecta el plugin; si dice `--` no está e
 
 Lo compila GitHub Actions solo en cada push (Windows y macOS): entrá a la pestaña **Actions**, abrí el último build y bajá `CORO-Windows` o `CORO-macOS`.
 
-Para compilarlo a mano (necesitás CMake 3.22+ y Visual Studio 2022 o Xcode):
+Para compilarlo a mano (necesitás CMake 3.22+ y Visual Studio 2022 o 2026 o Xcode):
 
 ```
 cmake -B build

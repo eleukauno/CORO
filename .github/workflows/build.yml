@@ -23,7 +23,7 @@ jobs:
 
       - name: Configurar (Windows)
         if: runner.os == 'Windows'
-        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+        run: cmake -B build -A x64
 
       - name: Configurar (macOS, Intel + Apple Silicon)
         if: runner.os == 'macOS'

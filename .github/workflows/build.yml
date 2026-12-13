@@ -1,0 +1,52 @@
+name: Build CORO
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows
+          - os: macos-latest
+            name: macOS
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar (Windows)
+        if: runner.os == 'Windows'
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Configurar (macOS, Intel + Apple Silicon)
+        if: runner.os == 'macOS'
+        run: cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+
+      - name: Compilar
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Empaquetar
+        shell: bash
+        run: |
+          mkdir -p out
+          cp -R build/Coro_artefacts/Release/VST3/CORO.vst3 out/
+          if [ "$RUNNER_OS" == "macOS" ]; then
+            cp -R build/Coro_artefacts/Release/AU/CORO.component out/
+            cp -R build/Coro_artefacts/Release/Standalone/CORO.app out/
+            # firma local (ad-hoc) para que macOS lo deje cargar
+            codesign --force --deep -s - out/CORO.vst3 out/CORO.component out/CORO.app
+          else
+            cp build/Coro_artefacts/Release/Standalone/CORO.exe out/
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CORO-${{ matrix.name }}
+          path: out

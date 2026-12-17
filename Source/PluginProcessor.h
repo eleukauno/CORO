@@ -7,6 +7,7 @@
 class CoroAudioProcessor : public juce::AudioProcessor
 {
 public:
+    float uiScale = 1.0f;   // tamano de la ventana (se guarda con el proyecto)
     CoroAudioProcessor();
     ~CoroAudioProcessor() override = default;
 

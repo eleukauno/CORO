@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "ScalableEditor.h"
 
 namespace coroui
 {
@@ -61,11 +62,11 @@ private:
 };
 
 //==============================================================================
-class CoroAudioProcessorEditor : public juce::AudioProcessorEditor, private juce::Timer
+class CoroPanel : public juce::Component, private juce::Timer
 {
 public:
-    explicit CoroAudioProcessorEditor (CoroAudioProcessor&);
-    ~CoroAudioProcessorEditor() override;
+    explicit CoroPanel (CoroAudioProcessor&);
+    ~CoroPanel() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -107,5 +108,7 @@ private:
 
     juce::Rectangle<int> voicesArea, mixArea, ensArea, reverbArea;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CoroAudioProcessorEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CoroPanel)
 };
+
+using CoroAudioProcessorEditor = ScalableEditor<CoroPanel, CoroAudioProcessor>;

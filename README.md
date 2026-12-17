@@ -1,5 +1,8 @@
 # CORO
 
+
+**Novedad:** ventana escalable. Arrastrá la esquina de abajo a la derecha (60 % a 200 %); el tamaño se guarda con el proyecto.
+
 Plugin de armonías para voz: arma un coro a partir de una sola toma, con hasta **8 capas** que podés prender, apagar, sumar o quitar, y una **reverb** integrada.
 
 Formatos: VST3 (Windows / macOS), AU (macOS) y app Standalone.

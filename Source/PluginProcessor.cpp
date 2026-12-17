@@ -431,14 +431,20 @@ void CoroAudioProcessor::removeLayer()
 //==============================================================================
 void CoroAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    if (auto xml = apvts.copyState().createXml()) copyXmlToBinary (*xml, destData);
+    auto st = apvts.copyState();
+    st.setProperty ("uiScale", uiScale, nullptr);
+    if (auto xml = st.createXml()) copyXmlToBinary (*xml, destData);
 }
 
 void CoroAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (apvts.state.getType()))
-            apvts.replaceState (juce::ValueTree::fromXml (*xml));
+        {
+            auto vt = juce::ValueTree::fromXml (*xml);
+            uiScale = juce::jlimit (0.6f, 2.0f, (float) vt.getProperty ("uiScale", 1.0f));
+            apvts.replaceState (vt);
+        }
 }
 
 juce::AudioProcessorEditor* CoroAudioProcessor::createEditor() { return new CoroAudioProcessorEditor (*this); }

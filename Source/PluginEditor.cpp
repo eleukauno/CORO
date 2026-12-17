@@ -274,8 +274,8 @@ void VoiceStrip::resized()
 }
 
 //==============================================================================
-CoroAudioProcessorEditor::CoroAudioProcessorEditor (CoroAudioProcessor& p)
-    : AudioProcessorEditor (&p), proc (p)
+CoroPanel::CoroPanel (CoroAudioProcessor& p)
+    : proc (p)
 {
     setLookAndFeel (&lnf);
 
@@ -362,13 +362,13 @@ CoroAudioProcessorEditor::CoroAudioProcessorEditor (CoroAudioProcessor& p)
     startTimerHz (30);
 }
 
-CoroAudioProcessorEditor::~CoroAudioProcessorEditor()
+CoroPanel::~CoroPanel()
 {
     stopTimer();
     setLookAndFeel (nullptr);
 }
 
-void CoroAudioProcessorEditor::timerCallback()
+void CoroPanel::timerCallback()
 {
     int active = 0;
     for (auto* st : strips) st->refresh();
@@ -414,7 +414,7 @@ void CoroAudioProcessorEditor::timerCallback()
     }
 }
 
-void CoroAudioProcessorEditor::paint (juce::Graphics& g)
+void CoroPanel::paint (juce::Graphics& g)
 {
     g.fillAll (bg);
 
@@ -444,7 +444,7 @@ void CoroAudioProcessorEditor::paint (juce::Graphics& g)
     g.fillRect (20, 78, getWidth() - 40, 1);
 }
 
-void CoroAudioProcessorEditor::resized()
+void CoroPanel::resized()
 {
     auto r = getLocalBounds();
     auto header = r.removeFromTop (80).reduced (20, 10);
@@ -516,7 +516,7 @@ void CoroAudioProcessorEditor::resized()
 }
 
 //==============================================================================
-void CoroAudioProcessorEditor::rebuildPresetMenu()
+void CoroPanel::rebuildPresetMenu()
 {
     presetBox.clear (juce::dontSendNotification);
     const auto factory = CoroAudioProcessor::getFactoryPresets();
@@ -548,7 +548,7 @@ void CoroAudioProcessorEditor::rebuildPresetMenu()
     presetBox.setSelectedId (selectId, juce::dontSendNotification);
 }
 
-void CoroAudioProcessorEditor::presetChosen()
+void CoroPanel::presetChosen()
 {
     const int id = presetBox.getSelectedId();
     if (id <= 0) return;
@@ -570,7 +570,7 @@ void CoroAudioProcessorEditor::presetChosen()
     proc.applyPreset (id - 1);
 }
 
-void CoroAudioProcessorEditor::savePresetDialog()
+void CoroPanel::savePresetDialog()
 {
     auto folder = CoroAudioProcessor::getUserPresetFolder();
     folder.createDirectory();
